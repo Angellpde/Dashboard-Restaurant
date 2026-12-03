@@ -9,6 +9,7 @@ import {
   HardDrive,
   RefreshCw,
   Calendar,
+  Eye,
 } from 'lucide-react';
 import {
   fetchProducts,
@@ -20,6 +21,7 @@ import {
   updateMovement,
   deleteMovement,
   isCloudEnabled,
+  isDemoMode,
   subscribeToCloudChanges,
 } from './lib/storage';
 import SummaryCards from './components/SummaryCards';
@@ -58,7 +60,8 @@ function filterByDateRange(movements, range, customStart, customEnd) {
 }
 
 export default function App() {
-  const [unlocked, setUnlocked] = useState(() => isAccessGranted());
+  const demo = isDemoMode();
+  const [unlocked, setUnlocked] = useState(() => demo || isAccessGranted());
   const [activeTab, setActiveTab] = useState('dashboard'); // 'dashboard' | 'productos'
 
   const [products, setProducts] = useState([]);
@@ -67,7 +70,7 @@ export default function App() {
   const [errorMsg, setErrorMsg] = useState('');
   const [toast, setToast] = useState('');
 
-  const [dateRange, setDateRange] = useState('mes'); // 'hoy' | '7dias' | 'mes' | 'todo' | 'personalizado'
+  const [dateRange, setDateRange] = useState(demo ? 'todo' : 'mes'); // 'hoy' | '7dias' | 'mes' | 'todo' | 'personalizado'
   const [customStart, setCustomStart] = useState('');
   const [customEnd, setCustomEnd] = useState('');
 
@@ -221,6 +224,15 @@ export default function App() {
 
           {/* Estado conexión y refrescar */}
           <div className="flex items-center gap-2">
+            {demo ? (
+              <span
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border bg-sky-50 border-sky-200 text-sky-700"
+                title="Demo pública con datos ficticios"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Demo · Solo lectura</span>
+              </span>
+            ) : (
             <button
               type="button"
               onClick={() => setCloudModalOpen(true)}
@@ -236,6 +248,7 @@ export default function App() {
                 {cloudActive ? 'Nube en vivo' : 'Modo Local'}
               </span>
             </button>
+            )}
             <button
               type="button"
               onClick={loadData}
@@ -285,11 +298,24 @@ export default function App() {
           </div>
         )}
 
+        {demo && (
+          <div className="rounded-2xl bg-sky-50 border border-sky-200 px-4 py-3 text-sm text-sky-900 flex items-start gap-2.5">
+            <Eye className="w-4 h-4 mt-0.5 shrink-0 text-sky-600" />
+            <p>
+              <strong>Demo de solo lectura.</strong> Los datos son ficticios y no se pueden modificar.
+              Puedes explorar los filtros, las gráficas, el historial y exportar a Excel.
+            </p>
+          </div>
+        )}
+
         {activeTab === 'dashboard' ? (
           <>
             {/* Barra de acciones principales + filtro de fecha */}
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              {/* Botones grandes para la empleada */}
+              {/* Botones grandes para la empleada (ocultos en la demo) */}
+              {demo ? (
+                <div />
+              ) : (
               <div className="grid grid-cols-2 sm:flex items-center gap-3">
                 <button
                   type="button"
@@ -308,6 +334,7 @@ export default function App() {
                   Registrar Gasto
                 </button>
               </div>
+              )}
 
               {/* Selector de período */}
               <div className="flex flex-wrap items-center gap-2">
@@ -366,6 +393,7 @@ export default function App() {
               movements={periodMovements}
               onEdit={openEditModal}
               onDelete={handleDeleteMovement}
+              readOnly={demo}
             />
           </>
         ) : (
@@ -374,11 +402,13 @@ export default function App() {
             onCreate={handleCreateProduct}
             onUpdate={handleUpdateProduct}
             onDelete={handleDeleteProduct}
+            readOnly={demo}
           />
         )}
       </main>
 
-      {/* Modales */}
+      {/* Modales (no existen en la demo) */}
+      {!demo && (
       <MovementModal
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
@@ -388,12 +418,15 @@ export default function App() {
         initialType={modalInitialType}
         editingMovement={editingMovement}
       />
+      )}
 
+      {!demo && (
       <CloudConfigModal
         isOpen={cloudModalOpen}
         onClose={() => setCloudModalOpen(false)}
         onReconnected={loadData}
       />
+      )}
 
       {/* Toast */}
       {toast && (

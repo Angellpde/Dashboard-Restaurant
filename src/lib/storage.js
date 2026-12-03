@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { DEFAULT_PRODUCTS, createSampleMovements } from './defaultData';
+import { DEFAULT_PRODUCTS, createSampleMovements, createDemoMovements } from './defaultData';
 
 const LS_PRODUCTS_KEY = 'cocina_dashboard_products_v1';
 const LS_MOVEMENTS_KEY = 'cocina_dashboard_movements_v1';
@@ -7,6 +7,20 @@ const LS_CONFIG_KEY = 'cocina_dashboard_supabase_cfg_v1';
 
 let supabaseClient = null;
 let cachedConfigKey = '';
+
+// ---------------- MODO DEMO (SOLO LECTURA) ----------------
+// Con VITE_DEMO_MODE=true la app nunca se conecta a Supabase: muestra datos ficticios
+// generados en el navegador y bloquea cualquier escritura.
+export function isDemoMode() {
+  return import.meta.env.VITE_DEMO_MODE === 'true';
+}
+
+const DEMO_READ_ONLY_ERROR = 'Esta es una demo de solo lectura: no se pueden guardar cambios.';
+let demoMovementsCache = null;
+
+function assertWritable() {
+  if (isDemoMode()) throw new Error(DEMO_READ_ONLY_ERROR);
+}
 
 function normalizeSupabaseUrl(rawUrl) {
   return (rawUrl || '')
@@ -16,6 +30,7 @@ function normalizeSupabaseUrl(rawUrl) {
 }
 
 export function getSupabaseConfig() {
+  if (isDemoMode()) return { url: '', anonKey: '', source: 'none' };
   const envUrl = normalizeSupabaseUrl(import.meta.env.VITE_SUPABASE_URL);
   const envKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim() || '';
   if (envUrl && envKey) {
@@ -37,6 +52,7 @@ export function getSupabaseConfig() {
 }
 
 export function saveLocalSupabaseConfig(url, anonKey) {
+  assertWritable();
   if (!url?.trim() || !anonKey?.trim()) {
     localStorage.removeItem(LS_CONFIG_KEY);
   } else {
@@ -105,6 +121,9 @@ function makeLocalId(prefix) {
 // ---------------- PRODUCTS ----------------
 
 export async function fetchProducts() {
+  if (isDemoMode()) {
+    return [...DEFAULT_PRODUCTS].sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  }
   const sb = getSupabaseClient();
   if (sb) {
     const { data, error } = await sb
@@ -118,6 +137,7 @@ export async function fetchProducts() {
 }
 
 export async function createProduct({ name, category, default_unit }) {
+  assertWritable();
   const payload = {
     name: name.trim(),
     category: category || 'Otros',
@@ -136,6 +156,7 @@ export async function createProduct({ name, category, default_unit }) {
 }
 
 export async function updateProduct(id, updates) {
+  assertWritable();
   const payload = {
     name: updates.name.trim(),
     category: updates.category || 'Otros',
@@ -159,6 +180,7 @@ export async function updateProduct(id, updates) {
 }
 
 export async function deleteProduct(id) {
+  assertWritable();
   const sb = getSupabaseClient();
   if (sb) {
     const { error } = await sb.from('products').delete().eq('id', id);
@@ -173,6 +195,10 @@ export async function deleteProduct(id) {
 // ---------------- MOVEMENTS ----------------
 
 export async function fetchMovements() {
+  if (isDemoMode()) {
+    if (!demoMovementsCache) demoMovementsCache = createDemoMovements();
+    return demoMovementsCache;
+  }
   const sb = getSupabaseClient();
   if (sb) {
     const { data, error } = await sb
@@ -188,6 +214,7 @@ export async function fetchMovements() {
 }
 
 export async function createMovement(movement) {
+  assertWritable();
   const payload = {
     type: movement.type,
     product_id: movement.product_id || null,
@@ -212,6 +239,7 @@ export async function createMovement(movement) {
 }
 
 export async function updateMovement(id, movement) {
+  assertWritable();
   const payload = {
     type: movement.type,
     product_id: movement.product_id || null,
@@ -241,6 +269,7 @@ export async function updateMovement(id, movement) {
 }
 
 export async function deleteMovement(id) {
+  assertWritable();
   const sb = getSupabaseClient();
   if (sb) {
     const { error } = await sb.from('movements').delete().eq('id', id);
@@ -253,6 +282,7 @@ export async function deleteMovement(id) {
 }
 
 export async function clearAllLocalMovements() {
+  assertWritable();
   writeLocalMovements([]);
   return true;
 }

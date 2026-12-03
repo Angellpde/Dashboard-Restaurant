@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Plus, Pencil, Trash2, Check, X, Package } from 'lucide-react';
 import { CATEGORIES, UNITS } from '../lib/defaultData';
 
-export default function ProductsManager({ products, onCreate, onUpdate, onDelete }) {
+export default function ProductsManager({ products, onCreate, onUpdate, onDelete, readOnly = false }) {
   const [name, setName] = useState('');
   const [category, setCategory] = useState(CATEGORIES[0]);
   const [defaultUnit, setDefaultUnit] = useState('kg');
@@ -53,7 +53,8 @@ export default function ProductsManager({ products, onCreate, onUpdate, onDelete
 
   return (
     <div className="space-y-6">
-      {/* Formulario agregar producto */}
+      {/* Formulario agregar producto (oculto en la demo) */}
+      {!readOnly && (
       <div className="bg-white rounded-2xl border border-stone-200/80 p-5 shadow-xs">
         <div className="flex items-center gap-2.5 mb-4">
           <span className="p-2 rounded-xl bg-amber-50 text-amber-700">
@@ -108,6 +109,7 @@ export default function ProductsManager({ products, onCreate, onUpdate, onDelete
           </button>
         </form>
       </div>
+      )}
 
       {/* Lista de productos */}
       <div className="bg-white rounded-2xl border border-stone-200/80 shadow-xs overflow-hidden">
@@ -117,7 +119,9 @@ export default function ProductsManager({ products, onCreate, onUpdate, onDelete
               Catálogo Actual ({products.length})
             </h3>
             <p className="text-xs text-stone-500">
-              Puedes editar el nombre, categoría o unidad por defecto de cualquier producto.
+              {readOnly
+                ? 'Productos que se pueden elegir al registrar ingresos o gastos.'
+                : 'Puedes editar el nombre, categoría o unidad por defecto de cualquier producto.'}
             </p>
           </div>
           <input
@@ -178,6 +182,7 @@ export default function ProductsManager({ products, onCreate, onUpdate, onDelete
                   </div>
                 )}
 
+                {!readOnly && (
                 <div className="flex items-center gap-1.5 self-end sm:self-center">
                   {isEditing ? (
                     <>
@@ -223,6 +228,7 @@ export default function ProductsManager({ products, onCreate, onUpdate, onDelete
                     </>
                   )}
                 </div>
+                )}
               </div>
             );
           })}

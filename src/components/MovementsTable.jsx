@@ -15,7 +15,7 @@ import {
   exportMovementsToCSV,
 } from '../lib/formatters';
 
-export default function MovementsTable({ movements, onEdit, onDelete }) {
+export default function MovementsTable({ movements, onEdit, onDelete, readOnly = false }) {
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('todos'); // 'todos' | 'ingreso' | 'gasto'
   const [deletingId, setDeletingId] = useState(null);
@@ -128,7 +128,7 @@ export default function MovementsTable({ movements, onEdit, onDelete }) {
                   <th className="py-3 px-4">Cantidad</th>
                   <th className="py-3 px-4 text-right">Valor (COP)</th>
                   <th className="py-3 px-4">Nota</th>
-                  <th className="py-3 px-5 text-right">Acciones</th>
+                  {!readOnly && <th className="py-3 px-5 text-right">Acciones</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100 text-sm">
@@ -167,6 +167,7 @@ export default function MovementsTable({ movements, onEdit, onDelete }) {
                     <td className="py-3.5 px-4 text-stone-500 text-xs max-w-[220px] truncate">
                       {m.note || <span className="text-stone-300">—</span>}
                     </td>
+                    {!readOnly && (
                     <td className="py-3.5 px-5 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1">
                         <button
@@ -192,6 +193,7 @@ export default function MovementsTable({ movements, onEdit, onDelete }) {
                         </button>
                       </div>
                     </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -234,6 +236,7 @@ export default function MovementsTable({ movements, onEdit, onDelete }) {
 
                 {m.note && <p className="text-xs text-stone-500 bg-stone-50 rounded-lg px-2.5 py-1.5">{m.note}</p>}
 
+                {!readOnly && (
                 <div className="flex items-center justify-end gap-2 pt-1">
                   <button
                     type="button"
@@ -256,6 +259,7 @@ export default function MovementsTable({ movements, onEdit, onDelete }) {
                     Eliminar
                   </button>
                 </div>
+                )}
               </div>
             ))}
           </div>
