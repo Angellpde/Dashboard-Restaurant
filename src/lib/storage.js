@@ -1,0 +1,277 @@
+import { createClient } from '@supabase/supabase-js';
+import { DEFAULT_PRODUCTS, createSampleMovements } from './defaultData';
+
+const LS_PRODUCTS_KEY = 'cocina_dashboard_products_v1';
+const LS_MOVEMENTS_KEY = 'cocina_dashboard_movements_v1';
+const LS_CONFIG_KEY = 'cocina_dashboard_supabase_cfg_v1';
+
+let supabaseClient = null;
+let cachedConfigKey = '';
+
+function normalizeSupabaseUrl(rawUrl) {
+  return (rawUrl || '')
+    .trim()
+    .replace(/\/rest\/v1\/?$/i, '')
+    .replace(/\/+$/, '');
+}
+
+export function getSupabaseConfig() {
+  const envUrl = normalizeSupabaseUrl(import.meta.env.VITE_SUPABASE_URL);
+  const envKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim() || '';
+  if (envUrl && envKey) {
+    return { url: envUrl, anonKey: envKey, source: 'env' };
+  }
+  try {
+    const raw = localStorage.getItem(LS_CONFIG_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      const localUrl = normalizeSupabaseUrl(parsed?.url);
+      if (localUrl && parsed?.anonKey) {
+        return { url: localUrl, anonKey: parsed.anonKey.trim(), source: 'local' };
+      }
+    }
+  } catch {
+    // ignore storage parse error
+  }
+  return { url: '', anonKey: '', source: 'none' };
+}
+
+export function saveLocalSupabaseConfig(url, anonKey) {
+  if (!url?.trim() || !anonKey?.trim()) {
+    localStorage.removeItem(LS_CONFIG_KEY);
+  } else {
+    localStorage.setItem(
+      LS_CONFIG_KEY,
+      JSON.stringify({ url: url.trim(), anonKey: anonKey.trim() })
+    );
+  }
+  supabaseClient = null;
+  cachedConfigKey = '';
+}
+
+export function getSupabaseClient() {
+  const { url, anonKey } = getSupabaseConfig();
+  if (!url || !anonKey) return null;
+  const key = `${url}|${anonKey}`;
+  if (!supabaseClient || cachedConfigKey !== key) {
+    supabaseClient = createClient(url, anonKey);
+    cachedConfigKey = key;
+  }
+  return supabaseClient;
+}
+
+export function isCloudEnabled() {
+  return Boolean(getSupabaseClient());
+}
+
+function readLocalProducts() {
+  try {
+    const raw = localStorage.getItem(LS_PRODUCTS_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {
+    // ignore
+  }
+  localStorage.setItem(LS_PRODUCTS_KEY, JSON.stringify(DEFAULT_PRODUCTS));
+  return DEFAULT_PRODUCTS;
+}
+
+function writeLocalProducts(products) {
+  localStorage.setItem(LS_PRODUCTS_KEY, JSON.stringify(products));
+}
+
+function readLocalMovements() {
+  try {
+    const raw = localStorage.getItem(LS_MOVEMENTS_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {
+    // ignore
+  }
+  const samples = createSampleMovements();
+  localStorage.setItem(LS_MOVEMENTS_KEY, JSON.stringify(samples));
+  return samples;
+}
+
+function writeLocalMovements(movements) {
+  localStorage.setItem(LS_MOVEMENTS_KEY, JSON.stringify(movements));
+}
+
+function makeLocalId(prefix) {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+    return crypto.randomUUID();
+  }
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+// ---------------- PRODUCTS ----------------
+
+export async function fetchProducts() {
+  const sb = getSupabaseClient();
+  if (sb) {
+    const { data, error } = await sb
+      .from('products')
+      .select('*')
+      .order('name', { ascending: true });
+    if (error) throw error;
+    return data || [];
+  }
+  return readLocalProducts().sort((a, b) => a.name.localeCompare(b.name, 'es'));
+}
+
+export async function createProduct({ name, category, default_unit }) {
+  const payload = {
+    name: name.trim(),
+    category: category || 'Otros',
+    default_unit: default_unit || 'und',
+  };
+  const sb = getSupabaseClient();
+  if (sb) {
+    const { data, error } = await sb.from('products').insert(payload).select().single();
+    if (error) throw error;
+    return data;
+  }
+  const products = readLocalProducts();
+  const created = { id: makeLocalId('prod'), ...payload, created_at: new Date().toISOString() };
+  writeLocalProducts([...products, created]);
+  return created;
+}
+
+export async function updateProduct(id, updates) {
+  const payload = {
+    name: updates.name.trim(),
+    category: updates.category || 'Otros',
+    default_unit: updates.default_unit || 'und',
+  };
+  const sb = getSupabaseClient();
+  if (sb) {
+    const { data, error } = await sb
+      .from('products')
+      .update(payload)
+      .eq('id', id)
+      .select()
+      .single();
+    if (error) throw error;
+    return data;
+  }
+  const products = readLocalProducts();
+  const next = products.map((p) => (p.id === id ? { ...p, ...payload } : p));
+  writeLocalProducts(next);
+  return next.find((p) => p.id === id);
+}
+
+export async function deleteProduct(id) {
+  const sb = getSupabaseClient();
+  if (sb) {
+    const { error } = await sb.from('products').delete().eq('id', id);
+    if (error) throw error;
+    return true;
+  }
+  const products = readLocalProducts().filter((p) => p.id !== id);
+  writeLocalProducts(products);
+  return true;
+}
+
+// ---------------- MOVEMENTS ----------------
+
+export async function fetchMovements() {
+  const sb = getSupabaseClient();
+  if (sb) {
+    const { data, error } = await sb
+      .from('movements')
+      .select('*')
+      .order('recorded_at', { ascending: false });
+    if (error) throw error;
+    return data || [];
+  }
+  return readLocalMovements().sort(
+    (a, b) => new Date(b.recorded_at).getTime() - new Date(a.recorded_at).getTime()
+  );
+}
+
+export async function createMovement(movement) {
+  const payload = {
+    type: movement.type,
+    product_id: movement.product_id || null,
+    product_name: movement.product_name.trim(),
+    category: movement.category || 'Otros',
+    quantity: Number(movement.quantity),
+    unit: movement.unit,
+    amount_cop: Number(movement.amount_cop) || 0,
+    note: (movement.note || '').trim(),
+    recorded_at: movement.recorded_at || new Date().toISOString(),
+  };
+  const sb = getSupabaseClient();
+  if (sb) {
+    const { data, error } = await sb.from('movements').insert(payload).select().single();
+    if (error) throw error;
+    return data;
+  }
+  const movements = readLocalMovements();
+  const created = { id: makeLocalId('mov'), ...payload, created_at: new Date().toISOString() };
+  writeLocalMovements([created, ...movements]);
+  return created;
+}
+
+export async function updateMovement(id, movement) {
+  const payload = {
+    type: movement.type,
+    product_id: movement.product_id || null,
+    product_name: movement.product_name.trim(),
+    category: movement.category || 'Otros',
+    quantity: Number(movement.quantity),
+    unit: movement.unit,
+    amount_cop: Number(movement.amount_cop) || 0,
+    note: (movement.note || '').trim(),
+    recorded_at: movement.recorded_at || new Date().toISOString(),
+  };
+  const sb = getSupabaseClient();
+  if (sb) {
+    const { data, error } = await sb
+      .from('movements')
+      .update(payload)
+      .eq('id', id)
+      .select()
+      .single();
+    if (error) throw error;
+    return data;
+  }
+  const movements = readLocalMovements();
+  const next = movements.map((m) => (m.id === id ? { ...m, ...payload } : m));
+  writeLocalMovements(next);
+  return next.find((m) => m.id === id);
+}
+
+export async function deleteMovement(id) {
+  const sb = getSupabaseClient();
+  if (sb) {
+    const { error } = await sb.from('movements').delete().eq('id', id);
+    if (error) throw error;
+    return true;
+  }
+  const movements = readLocalMovements().filter((m) => m.id !== id);
+  writeLocalMovements(movements);
+  return true;
+}
+
+export async function clearAllLocalMovements() {
+  writeLocalMovements([]);
+  return true;
+}
+
+export function subscribeToCloudChanges(onChange) {
+  const sb = getSupabaseClient();
+  if (!sb) return () => {};
+
+  const channel = sb
+    .channel('cocina-realtime')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'movements' }, () => {
+      onChange();
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, () => {
+      onChange();
+    })
+    .subscribe();
+
+  return () => {
+    sb.removeChannel(channel);
+  };
+}
