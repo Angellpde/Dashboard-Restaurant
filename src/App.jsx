@@ -123,9 +123,12 @@ export default function App() {
     let active = true;
     (async () => {
       let current = await getCurrentSession();
-      if (current && !(await checkKitchenMembership())) {
-        await signOut();
-        current = null;
+      if (current) {
+        const { allowed, transientError } = await checkKitchenMembership();
+        if (!allowed && !transientError) {
+          await signOut();
+          current = null;
+        }
       }
       if (active) {
         setSession(current);

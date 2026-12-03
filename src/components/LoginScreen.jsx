@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { Lock, Mail, UtensilsCrossed, Loader2 } from 'lucide-react';
-import { signInWithPassword } from '../lib/storage';
+import { signInWithPassword, getRememberDevice } from '../lib/storage';
 
 export default function LoginScreen({ onSignedIn }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [rememberDevice, setRememberDevice] = useState(() => getRememberDevice());
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -13,7 +14,7 @@ export default function LoginScreen({ onSignedIn }) {
     setError('');
     setLoading(true);
     try {
-      const session = await signInWithPassword(email, password);
+      const session = await signInWithPassword(email, password, rememberDevice);
       onSignedIn(session);
     } catch (err) {
       setError(err?.message || 'No se pudo iniciar sesión.');
@@ -66,6 +67,18 @@ export default function LoginScreen({ onSignedIn }) {
               required
             />
           </div>
+
+          <label className="flex items-center gap-2.5 pt-1 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={rememberDevice}
+              onChange={(e) => setRememberDevice(e.target.checked)}
+              className="w-4 h-4 rounded border-stone-300 accent-stone-900 cursor-pointer"
+            />
+            <span className="text-xs font-medium text-stone-600">
+              Mantener sesión iniciada en este dispositivo
+            </span>
+          </label>
 
           {error && (
             <p className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-medium text-rose-700">

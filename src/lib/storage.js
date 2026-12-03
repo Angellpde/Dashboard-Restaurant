@@ -4,6 +4,58 @@ import { DEFAULT_PRODUCTS, createSampleMovements, createDemoMovements } from './
 const LS_PRODUCTS_KEY = 'cocina_dashboard_products_v1';
 const LS_MOVEMENTS_KEY = 'cocina_dashboard_movements_v1';
 const LS_CONFIG_KEY = 'cocina_dashboard_supabase_cfg_v1';
+const LS_REMEMBER_KEY = 'cocina_dashboard_remember_v1';
+
+export function getRememberDevice() {
+  try {
+    const val = localStorage.getItem(LS_REMEMBER_KEY);
+    return val === null ? true : val === 'true';
+  } catch {
+    return true;
+  }
+}
+
+export function setRememberDevice(remember) {
+  try {
+    localStorage.setItem(LS_REMEMBER_KEY, remember ? 'true' : 'false');
+  } catch {
+    // ignore
+  }
+}
+
+// Adaptador de almacenamiento para Supabase Auth:
+// - Si "Mantener sesión iniciada" está activo, guarda en localStorage (sobrevive al cerrar la pestaña/navegador).
+// - Si está desactivado, guarda en sessionStorage (se cierra al cerrar la pestaña).
+const authStorage = {
+  getItem(key) {
+    try {
+      return localStorage.getItem(key) ?? sessionStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  setItem(key, value) {
+    try {
+      if (getRememberDevice()) {
+        localStorage.setItem(key, value);
+        sessionStorage.removeItem(key);
+      } else {
+        sessionStorage.setItem(key, value);
+        localStorage.removeItem(key);
+      }
+    } catch {
+      // ignore
+    }
+  },
+  removeItem(key) {
+    try {
+      localStorage.removeItem(key);
+      sessionStorage.removeItem(key);
+    } catch {
+      // ignore
+    }
+  },
+};
 
 let supabaseClient = null;
 let cachedConfigKey = '';
@@ -70,7 +122,14 @@ export function getSupabaseClient() {
   if (!url || !anonKey) return null;
   const key = `${url}|${anonKey}`;
   if (!supabaseClient || cachedConfigKey !== key) {
-    supabaseClient = createClient(url, anonKey);
+    supabaseClient = createClient(url, anonKey, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+        storage: authStorage,
+      },
+    });
     cachedConfigKey = key;
   }
   return supabaseClient;
@@ -99,15 +158,20 @@ export async function getCurrentSession() {
 }
 
 // Verifica en la base de datos que el usuario con login esté en la lista de autorizados.
+// Devuelve { allowed, transientError } para no cerrar sesión por un corte momentáneo de red.
 export async function checkKitchenMembership() {
   const sb = getSupabaseClient();
-  if (!sb) return false;
+  if (!sb) return { allowed: false, transientError: false };
   const { data, error } = await sb.rpc('is_kitchen_member');
-  if (error) return false;
-  return data === true;
+  if (error) {
+    const isNetwork = /fetch|network|timeout|offline/i.test(error.message || '');
+    return { allowed: false, transientError: isNetwork };
+  }
+  return { allowed: data === true, transientError: false };
 }
 
-export async function signInWithPassword(email, password) {
+export async function signInWithPassword(email, password, rememberDevice = true) {
+  setRememberDevice(rememberDevice);
   const sb = getSupabaseClient();
   if (!sb) throw new Error('La conexión a Supabase no está configurada.');
   const { data, error } = await sb.auth.signInWithPassword({
@@ -116,7 +180,7 @@ export async function signInWithPassword(email, password) {
   });
   if (error) throw new Error(translateAuthError(error));
 
-  const allowed = await checkKitchenMembership();
+  const { allowed } = await checkKitchenMembership();
   if (!allowed) {
     await sb.auth.signOut();
     throw new Error('Este usuario no está autorizado para usar el dashboard de cocina.');
