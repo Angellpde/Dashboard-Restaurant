@@ -80,6 +80,63 @@ export function isCloudEnabled() {
   return Boolean(getSupabaseClient());
 }
 
+// ---------------- AUTENTICACIÓN (Supabase Auth) ----------------
+
+function translateAuthError(error) {
+  const msg = error?.message || '';
+  if (/invalid login credentials/i.test(msg)) return 'Correo o contraseña incorrectos.';
+  if (/email not confirmed/i.test(msg)) return 'Este correo aún no está confirmado en Supabase.';
+  if (/rate limit|too many/i.test(msg)) return 'Demasiados intentos. Espera unos minutos e intenta de nuevo.';
+  if (/fetch|network/i.test(msg)) return 'Sin conexión con el servidor. Revisa tu internet.';
+  return msg || 'No se pudo iniciar sesión.';
+}
+
+export async function getCurrentSession() {
+  const sb = getSupabaseClient();
+  if (!sb) return null;
+  const { data } = await sb.auth.getSession();
+  return data?.session || null;
+}
+
+// Verifica en la base de datos que el usuario con login esté en la lista de autorizados.
+export async function checkKitchenMembership() {
+  const sb = getSupabaseClient();
+  if (!sb) return false;
+  const { data, error } = await sb.rpc('is_kitchen_member');
+  if (error) return false;
+  return data === true;
+}
+
+export async function signInWithPassword(email, password) {
+  const sb = getSupabaseClient();
+  if (!sb) throw new Error('La conexión a Supabase no está configurada.');
+  const { data, error } = await sb.auth.signInWithPassword({
+    email: email.trim(),
+    password,
+  });
+  if (error) throw new Error(translateAuthError(error));
+
+  const allowed = await checkKitchenMembership();
+  if (!allowed) {
+    await sb.auth.signOut();
+    throw new Error('Este usuario no está autorizado para usar el dashboard de cocina.');
+  }
+  return data.session;
+}
+
+export async function signOut() {
+  const sb = getSupabaseClient();
+  if (!sb) return;
+  await sb.auth.signOut();
+}
+
+export function onAuthChange(callback) {
+  const sb = getSupabaseClient();
+  if (!sb) return () => {};
+  const { data } = sb.auth.onAuthStateChange((_event, session) => callback(session));
+  return () => data.subscription.unsubscribe();
+}
+
 function readLocalProducts() {
   try {
     const raw = localStorage.getItem(LS_PRODUCTS_KEY);

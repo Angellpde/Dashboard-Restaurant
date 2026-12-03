@@ -2,34 +2,49 @@
 
 Dashboard web enfocado 100% en cocina para registrar **ingresos** y **gastos** de productos (cantidad + valor en pesos colombianos), con catálogo editable, gráficas interactivas, exportación a Excel/CSV y sincronización en vivo por internet.
 
-## 1. Probarlo en tu computadora ahora mismo
+Hay dos formas de publicarlo:
+
+| Versión | Comando de build | Datos | ¿Quién la usa? |
+| --- | --- | --- | --- |
+| **Real (privada)** | `npm run build` | Tu Supabase, con inicio de sesión | Tú y la empleada |
+| **Demo (pública)** | `npm run build:demo` | Ficticios, solo lectura | Cualquier visitante |
+
+## 1. Probarlo en tu computadora
 
 ```bash
 npm install
-npm run dev
+npm run dev        # versión real
+npm run dev:demo   # demo pública de solo lectura
 ```
 
-Abre la dirección que aparece en consola (normalmente `http://localhost:5173`). Funciona de inmediato en **Modo Local**.
+Sin claves de Supabase, la versión real funciona en **modo local** (guarda en el navegador).
 
 ---
 
-## 2. Conectarlo a internet gratis (para verlo desde cualquier lugar)
+## 2. Base de datos segura con Supabase
 
-### Paso A — Base de datos en vivo con Supabase (gratis)
-1. Crea una cuenta gratuita en [supabase.com](https://supabase.com) y crea un proyecto nuevo.
-2. En el menú izquierdo entra a **SQL Editor**, pega el contenido de [`supabase/schema.sql`](./supabase/schema.sql) y presiona **Run**.
-3. Ve a **Project Settings → API** y copia:
-   - **Project URL**
-   - **anon public key**
-4. Puedes pegar esas dos claves directamente en el botón **Modo Local** arriba a la derecha dentro de la app, o guardarlas en un archivo `.env` basado en `.env.example`:
+1. Crea un proyecto gratis en [supabase.com](https://supabase.com).
+2. En **SQL Editor** ejecuta [`supabase/schema.sql`](./supabase/schema.sql) (crea las tablas y el catálogo inicial).
+3. Abre [`supabase/security.sql`](./supabase/security.sql), **cambia los dos correos** por el tuyo y el de la empleada, y ejecútalo.
+4. En **Authentication → Sign In / Providers → Email**, desactiva **Allow new users to sign up**.
+5. En **Authentication → Users → Add user → Create new user**, crea los dos usuarios con esos mismos correos, una contraseña segura y **Auto Confirm User** marcado.
+6. En **Project Settings → API** copia la **Project URL** y la **anon / publishable key** a un archivo `.env` (basado en `.env.example`).
 
-```env
-VITE_SUPABASE_URL=https://tu-proyecto.supabase.co
-VITE_SUPABASE_ANON_KEY=tu_clave_anon_aqui
-VITE_ACCESS_PIN=cocina2026
-```
+### ¿Por qué es seguro?
+- Los visitantes sin login **no tienen ningún permiso** sobre las tablas.
+- Con login, solo pueden leer o escribir los correos que estén en la tabla `kitchen_members`.
+- El registro público de usuarios está desactivado, así que nadie puede crearse una cuenta.
+- La clave `anon / publishable` está pensada para ir en la página: sin un usuario autorizado no sirve para nada. **Nunca** pongas la clave `service_role` / `secret` en la app.
 
-### Paso B — Publicarlo en internet gratis (Vercel o Netlify)
-1. Sube esta carpeta a un repositorio en GitHub (o arrástrala en Vercel/Netlify).
-2. En las **Environment Variables** del servicio, agrega `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` y (opcional) `VITE_ACCESS_PIN`.
-3. ¡Listo! Te dará un enlace `https://...` que la empleada puede abrir en la computadora y tú puedes consultar en vivo desde tu celular en cualquier lugar.
+Para agregar o quitar personas: crea o borra el usuario en **Authentication → Users** y agrega o quita su correo en `kitchen_members`.
+
+---
+
+## 3. Publicar en internet (Vercel)
+
+Importa el repositorio de GitHub en [vercel.com](https://vercel.com) **dos veces**, una por versión:
+
+- **Real:** Build Command `npm run build`. Variables de entorno: `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`.
+- **Demo:** Build Command `npm run build:demo`. **Sin** variables de entorno.
+
+En ambos: Framework Preset **Vite**, Output Directory `dist`.

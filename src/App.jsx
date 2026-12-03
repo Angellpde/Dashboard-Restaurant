@@ -10,6 +10,7 @@ import {
   RefreshCw,
   Calendar,
   Eye,
+  LogOut,
 } from 'lucide-react';
 import {
   fetchProducts,
@@ -23,6 +24,10 @@ import {
   isCloudEnabled,
   isDemoMode,
   subscribeToCloudChanges,
+  getCurrentSession,
+  checkKitchenMembership,
+  onAuthChange,
+  signOut,
 } from './lib/storage';
 import SummaryCards from './components/SummaryCards';
 import ChartsSection from './components/ChartsSection';
@@ -30,7 +35,7 @@ import MovementsTable from './components/MovementsTable';
 import MovementModal from './components/MovementModal';
 import ProductsManager from './components/ProductsManager';
 import CloudConfigModal from './components/CloudConfigModal';
-import AccessGate, { isAccessGranted } from './components/AccessGate';
+import LoginScreen from './components/LoginScreen';
 
 function filterByDateRange(movements, range, customStart, customEnd) {
   if (range === 'todo') return movements;
@@ -61,7 +66,8 @@ function filterByDateRange(movements, range, customStart, customEnd) {
 
 export default function App() {
   const demo = isDemoMode();
-  const [unlocked, setUnlocked] = useState(() => demo || isAccessGranted());
+  const [session, setSession] = useState(null);
+  const [authChecking, setAuthChecking] = useState(() => !demo && isCloudEnabled());
   const [activeTab, setActiveTab] = useState('dashboard'); // 'dashboard' | 'productos'
 
   const [products, setProducts] = useState([]);
@@ -105,8 +111,42 @@ export default function App() {
     }
   }, []);
 
+  // Con Supabase configurado (y fuera de la demo) se exige login con usuario autorizado.
+  const needsLogin = !demo && cloudActive;
+  const unlocked = !needsLogin || Boolean(session);
+
   useEffect(() => {
-    if (!unlocked) return;
+    if (!needsLogin) {
+      setAuthChecking(false);
+      return undefined;
+    }
+    let active = true;
+    (async () => {
+      let current = await getCurrentSession();
+      if (current && !(await checkKitchenMembership())) {
+        await signOut();
+        current = null;
+      }
+      if (active) {
+        setSession(current);
+        setAuthChecking(false);
+      }
+    })();
+    const unsubscribeAuth = onAuthChange((nextSession) => {
+      if (active) setSession(nextSession);
+    });
+    return () => {
+      active = false;
+      unsubscribeAuth();
+    };
+  }, [needsLogin]);
+
+  useEffect(() => {
+    if (!unlocked) {
+      setProducts([]);
+      setMovements([]);
+      return undefined;
+    }
     loadData();
     const unsubscribe = subscribeToCloudChanges(() => {
       loadData();
@@ -119,9 +159,22 @@ export default function App() {
     [movements, dateRange, customStart, customEnd]
   );
 
-  if (!unlocked) {
-    return <AccessGate onUnlocked={() => setUnlocked(true)} />;
+  if (authChecking) {
+    return (
+      <div className="min-h-screen bg-stone-100 flex items-center justify-center text-sm text-stone-500">
+        Verificando sesión...
+      </div>
+    );
   }
+
+  if (!unlocked) {
+    return <LoginScreen onSignedIn={setSession} />;
+  }
+
+  const handleSignOut = async () => {
+    await signOut();
+    setSession(null);
+  };
 
   const openNewModal = (type) => {
     setEditingMovement(null);
@@ -258,6 +311,17 @@ export default function App() {
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
+            {session && (
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-stone-200 bg-white text-stone-600 hover:bg-stone-50 text-xs font-semibold transition cursor-pointer"
+                title={`Cerrar sesión (${session.user?.email || ''})`}
+              >
+                <LogOut className="w-4 h-4" />
+                <span className="hidden lg:inline">Salir</span>
+              </button>
+            )}
           </div>
         </div>
 

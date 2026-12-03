@@ -29,28 +29,12 @@ create table if not exists public.movements (
 create index if not exists idx_movements_recorded_at on public.movements (recorded_at desc);
 create index if not exists idx_movements_type on public.movements (type);
 
--- Permisos explícitos para roles anon y authenticated (requerido en proyectos recientes de Supabase)
+-- Seguridad: RLS activado SIN políticas = nadie puede leer ni escribir todavía.
+-- Los permisos seguros (solo usuarios con login y autorizados) se crean en security.sql.
+-- 👉 Después de este script, ejecuta supabase/security.sql
 grant usage on schema public to anon, authenticated;
-grant select, insert, update, delete on public.products to anon, authenticated;
-grant select, insert, update, delete on public.movements to anon, authenticated;
-
--- Habilitar RLS con acceso directo para la app (el acceso se protege con la clave de entrada de la app)
 alter table public.products enable row level security;
 alter table public.movements enable row level security;
-
-drop policy if exists "Acceso total productos" on public.products;
-create policy "Acceso total productos"
-  on public.products
-  for all
-  using (true)
-  with check (true);
-
-drop policy if exists "Acceso total movimientos" on public.movements;
-create policy "Acceso total movimientos"
-  on public.movements
-  for all
-  using (true)
-  with check (true);
 
 -- Activar Realtime para que los cambios se vean al instante en otros dispositivos
 alter publication supabase_realtime add table public.products;
